@@ -1,0 +1,16 @@
+{
+  "name": "paint-by-numbers",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "paint_by_numbers_bg.wasm",
+    "paint_by_numbers.js",
+    "paint_by_numbers.d.ts",
+    "snippets"
+  ],
+  "main": "paint_by_numbers.js",
+  "types": "paint_by_numbers.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paint by Numbers — WASM Generator</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --border: #dfe3ea;
+      --text: #1c2430;
+      --muted: #5c6675;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --danger: #dc2626;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 56px;
+    }
+
+    header {
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      margin: 0 0 4px;
+      font-size: 1.65rem;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: #eff6ff;
+    }
+
+    .dropzone strong {
+      color: var(--accent);
+    }
+
+    .dropzone input[type="file"] {
+      display: none;
+    }
+
+    .file-meta {
+      margin-top: 8px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+      align-items: end;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .field input,
+    .field select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.95rem;
+      background: var(--surface);
+    }
+
+    .field input[type="range"] {
+      padding: 4px 0;
+    }
+
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 4px;
+    }
+
+    .label-row label {
+      margin-bottom: 0;
+    }
+
+    .range-val {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button.primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .pipeline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .pipe-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 500;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+
+    .pipe-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.45;
+    }
+
+    .pipe-step.active {
+      border-color: var(--accent);
+      background: #eff6ff;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .pipe-step.active .pipe-dot {
+      opacity: 1;
+      animation: pulse 0.9s ease-in-out infinite;
+    }
+
+    .pipe-step.done {
+      border-color: #16a34a;
+      background: #f0fdf4;
+      color: #15803d;
+    }
+
+    .pipe-step.done .pipe-dot {
+      opacity: 1;
+    }
+
+    .pipe-step.error {
+      border-color: var(--danger);
+      background: #fef2f2;
+      color: var(--danger);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      min-height: 24px;
+    }
+
+    .status.error {
+      color: var(--danger);
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+
+    .spinner.active {
+      display: inline-block;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .results {
+      display: none;
+      transition: opacity 0.15s, filter 0.15s;
+    }
+
+    .results.visible {
+      display: block;
+    }
+
+    .results.stale {
+      opacity: 0.45;
+      filter: grayscale(0.75);
+      pointer-events: none;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-size: 1rem;
+    }
+
+    .btn-link {
+      font-size: 0.82rem;
+      color: var(--accent);
+      text-decoration: none;
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    .btn-link:hover {
+      border-color: var(--accent);
+    }
+
+    .card img {
+      width: 100%;
+      height: auto;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+    }
+
+    .swatch {
+      display: inline-block;
+      width: 24px;
+      height: 18px;
+      border-radius: 4px;
+      border: 1px solid rgba(0, 0, 0, 0.25);
+      vertical-align: middle;
+    }
+
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    details .grid {
+      margin-top: 14px;
+      margin-bottom: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Paint by Numbers Template Generator</h1>
+      <p>Runs locally in your browser; no images are uploaded to any server.</p>
+    </header>
+
+    <section class="panel">
+      <div class="dropzone" id="dropzone">
+        <div>Drop an image here or <strong>click to choose a file</strong> (PNG, JPEG, WebP, GIF, BMP)</div>
+        <div class="file-meta" id="fileMeta">No file selected</div>
+        <input type="file" id="fileInput" accept="image/*" />
+      </div>
+
+      <div class="controls">
+        <div class="field">
+          <label for="paletteSelect">Palette</label>
+          <select id="paletteSelect" disabled>
+            <option value="">Loading palettes...</option>
+          </select>
+        </div>
+        <div class="field">
+          <div class="label-row">
+            <label for="colorsInput">Colors</label>
+            <span class="range-val" id="colorsValue">12</span>
+          </div>
+          <input type="range" id="colorsInput" min="2" max="12" step="1" value="12" disabled />
+        </div>
+        <div class="field">
+          <div class="label-row">
+            <label for="upscaleInput">Upscale Factor</label>
+            <span class="range-val" id="upscaleValue">2&times;</span>
+          </div>
+          <input type="range" id="upscaleInput" min="1" max="8" step="1" value="2" />
+        </div>
+        <div class="field">
+          <label for="minRegionInput">Min Region Size (0&ndash;1)</label>
+          <input type="number" id="minRegionInput" min="0" max="1" step="0.00001" value="0.00001" />
+        </div>
+        <div class="field">
+          <label for="blurInput">Blur Sigma</label>
+          <input type="number" id="blurInput" min="0" max="10" step="0.1" value="1.0" />
+        </div>
+      </div>
+
+      <div class="pipeline" id="pipeline">
+        <span class="pipe-step" data-step="decode"><span class="pipe-dot"></span>1. Decode &amp; Upscale</span>
+        <span class="pipe-step" data-step="smooth"><span class="pipe-dot"></span>2. Smooth</span>
+        <span class="pipe-step" data-step="quantize"><span class="pipe-dot"></span>3. Quantize</span>
+        <span class="pipe-step" data-step="cleanup"><span class="pipe-dot"></span>4. Shape Cleanup</span>
+        <span class="pipe-step" data-step="regions"><span class="pipe-dot"></span>5. Merge Regions</span>
+        <span class="pipe-step" data-step="render"><span class="pipe-dot"></span>6. Render</span>
+      </div>
+
+      <div class="status" id="statusRow">
+        <span class="spinner" id="spinner"></span>
+        <span id="statusText">Select an image to begin.</span>
+      </div>
+    </section>
+
+    <section class="results" id="results">
+      <div class="grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>Template</h2>
+            <a class="btn-link" id="dlTemplate" download="template.png">Download PNG</a>
+          </div>
+          <img id="imgTemplate" alt="Paint-by-numbers template" />
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Color Preview</h2>
+            <a class="btn-link" id="dlPreview" download="preview.png">Download PNG</a>
+          </div>
+          <img id="imgPreview" alt="Quantized preview" />
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="card-header" style="margin-bottom: 10px;">
+          <h2 style="margin: 0; font-size: 1.05rem;">Used Colors</h2>
+          <a class="btn-link" id="dlJson" download="palette.json">Download palette.json</a>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Swatch</th>
+                <th>Name</th>
+                <th>Brand</th>
+                <th>Set</th>
+                <th>Pixels</th>
+                <th>Coverage</th>
+              </tr>
+            </thead>
+            <tbody id="paletteBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <details>
+        <summary>Debug Intermediate Images</summary>
+        <div class="grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>Smoothed (Gaussian Blur)</h2>
+              <a class="btn-link" id="dlSmoothed" download="debug-smoothed.png">Download PNG</a>
+            </div>
+            <img id="imgSmoothed" alt="Smoothed intermediate image" />
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Quantized (Pre-Merge)</h2>
+              <a class="btn-link" id="dlQuantized" download="debug-quantized.png">Download PNG</a>
+            </div>
+            <img id="imgQuantized" alt="Quantized intermediate image" />
+          </div>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <script type="module">
+    const worker = new Worker('./worker.js', { type: 'module' });
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileMeta = document.getElementById('fileMeta');
+    const paletteSelect = document.getElementById('paletteSelect');
+    const colorsInput = document.getElementById('colorsInput');
+    const colorsValue = document.getElementById('colorsValue');
+    const upscaleInput = document.getElementById('upscaleInput');
+    const upscaleValue = document.getElementById('upscaleValue');
+    const minRegionInput = document.getElementById('minRegionInput');
+    const blurInput = document.getElementById('blurInput');
+    const statusRow = document.getElementById('statusRow');
+    const spinner = document.getElementById('spinner');
+    const statusText = document.getElementById('statusText');
+    const results = document.getElementById('results');
+    const paletteBody = document.getElementById('paletteBody');
+    const pipelineSteps = Array.from(document.querySelectorAll('#pipeline .pipe-step'));
+    const stepOrder = pipelineSteps.map((el) => el.dataset.step);
+
+    function resetPipeline() {
+      for (const el of pipelineSteps) {
+        el.classList.remove('active', 'done', 'error');
+      }
+    }
+
+    function setPipelineActive(stepName) {
+      const idx = stepOrder.indexOf(stepName);
+      if (idx === -1) return;
+      pipelineSteps.forEach((el, i) => {
+        el.classList.remove('active', 'done', 'error');
+        if (i < idx) el.classList.add('done');
+        else if (i === idx) el.classList.add('active');
+      });
+    }
+
+    function setPipelineDone() {
+      for (const el of pipelineSteps) {
+        el.classList.remove('active', 'error');
+        el.classList.add('done');
+      }
+    }
+
+    function setPipelineError() {
+      for (const el of pipelineSteps) {
+        if (el.classList.contains('active')) {
+          el.classList.remove('active');
+          el.classList.add('error');
+        }
+      }
+    }
+
+    let palettesById = new Map();
+    let currentBytes = null;
+    let currentStem = 'image';
+    let requestId = 0;
+    let activeUrls = [];
+    let startTime = 0;
+
+    function syncColorsSlider() {
+      const selected = palettesById.get(paletteSelect.value);
+      if (!selected) return;
+      colorsInput.max = String(selected.color_count);
+      const clamped = Math.min(
+        selected.color_count,
+        Math.max(2, parseInt(colorsInput.value, 10) || 12)
+      );
+      colorsInput.value = String(clamped);
+      colorsValue.textContent = String(clamped);
+    }
+
+    paletteSelect.addEventListener('change', () => {
+      syncColorsSlider();
+      runGeneration();
+    });
+    colorsInput.addEventListener('input', () => {
+      colorsValue.textContent = colorsInput.value;
+    });
+    colorsInput.addEventListener('change', runGeneration);
+    upscaleInput.addEventListener('input', () => {
+      upscaleValue.textContent = `${upscaleInput.value}×`;
+    });
+    upscaleInput.addEventListener('change', runGeneration);
+    minRegionInput.addEventListener('change', runGeneration);
+    blurInput.addEventListener('change', runGeneration);
+
+    function setStatus(text, { loading = false, error = false } = {}) {
+      statusText.textContent = text;
+      spinner.classList.toggle('active', loading);
+      statusRow.classList.toggle('error', error);
+    }
+
+    function clearObjectUrls() {
+      for (const url of activeUrls) {
+        URL.revokeObjectURL(url);
+      }
+      activeUrls = [];
+    }
+
+    function bindImage(imgId, dlId, buffer, filename) {
+      const blob = new Blob([buffer], { type: 'image/png' });
+      const url = URL.createObjectURL(blob);
+      activeUrls.push(url);
+      document.getElementById(imgId).src = url;
+      const dl = document.getElementById(dlId);
+      dl.href = url;
+      dl.download = filename;
+    }
+
+    function renderManifestTable(manifest) {
+      paletteBody.innerHTML = '';
+      const sorted = [...manifest.colors].sort(
+        (a, b) => b.percentage - a.percentage || b.pixels - a.pixels
+      );
+      for (const entry of sorted) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${entry.number}</strong></td>
+          <td><span class="swatch" style="background:${entry.hex}"></span></td>
+          <td>${entry.name}</td>
+          <td>${entry.brand}</td>
+          <td>${entry.set}</td>
+          <td>${entry.pixels.toLocaleString()}</td>
+          <td>${entry.percentage.toFixed(1)}%</td>
+        `;
+        paletteBody.appendChild(tr);
+      }
+    }
+
+    async function handleFile(file) {
+      if (!file) return;
+      currentBytes = await file.arrayBuffer();
+      const dot = file.name.lastIndexOf('.');
+      currentStem = dot > 0 ? file.name.slice(0, dot) : file.name;
+      fileMeta.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      if (paletteSelect.value) {
+        runGeneration();
+      }
+    }
+
+    function runGeneration() {
+      if (!currentBytes || !paletteSelect.value) return;
+      const colors = Math.max(2, parseInt(colorsInput.value, 10) || 12);
+      const parsedMinRegion = parseFloat(minRegionInput.value);
+      const minRegionSize = Number.isFinite(parsedMinRegion)
+        ? Math.min(1, Math.max(0, parsedMinRegion))
+        : 0.00001;
+      const blur = Math.max(0, parseFloat(blurInput.value) || 0);
+      const paletteId = paletteSelect.value;
+      const upscaleFactor = Math.min(8, Math.max(1, parseInt(upscaleInput.value, 10) || 2));
+
+      requestId += 1;
+      startTime = performance.now();
+      if (results.classList.contains('visible')) {
+        results.classList.add('stale');
+      }
+      setPipelineActive('decode');
+      setStatus('Processing image on WebGPU & WebAssembly...', { loading: true });
+
+      const copy = currentBytes.slice(0);
+      worker.postMessage(
+        { id: requestId, bytes: copy, blur, colors, minRegionSize, paletteId, upscaleFactor },
+        [copy]
+      );
+    }
+
+    worker.addEventListener('message', (event) => {
+      const data = event.data;
+      if (data.type === 'palettes') {
+        palettesById = new Map(data.palettes.map((p) => [p.id, p]));
+        paletteSelect.innerHTML = '';
+        for (const p of data.palettes) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.label} (${p.color_count} colors)`;
+          paletteSelect.appendChild(opt);
+        }
+        paletteSelect.disabled = false;
+        colorsInput.disabled = false;
+        syncColorsSlider();
+        if (currentBytes) {
+          runGeneration();
+        }
+        return;
+      }
+
+      if (data.id !== requestId) return;
+
+      if (data.type === 'progress') {
+        setPipelineActive(data.step);
+        return;
+      }
+
+      results.classList.remove('stale');
+
+      if (data.error) {
+        setPipelineError();
+        setStatus(`Error: ${data.error}`, { error: true });
+        return;
+      }
+
+      const elapsedMs = (performance.now() - startTime).toFixed(0);
+      setPipelineDone();
+      clearObjectUrls();
+
+      bindImage('imgTemplate', 'dlTemplate', data.template, `${currentStem}-template.png`);
+      bindImage('imgPreview', 'dlPreview', data.preview, `${currentStem}-preview.png`);
+      bindImage('imgSmoothed', 'dlSmoothed', data.smoothed, `${currentStem}-debug-smoothed.png`);
+      bindImage('imgQuantized', 'dlQuantized', data.quantized, `${currentStem}-debug-quantized.png`);
+
+      const jsonBlob = new Blob([JSON.stringify(data.manifest, null, 2)], {
+        type: 'application/json',
+      });
+      const jsonUrl = URL.createObjectURL(jsonBlob);
+      activeUrls.push(jsonUrl);
+      const dlJson = document.getElementById('dlJson');
+      dlJson.href = jsonUrl;
+      dlJson.download = `${currentStem}-palette.json`;
+
+      renderManifestTable(data.manifest);
+      results.classList.add('visible');
+      setStatus(
+        `Done in ${elapsedMs} ms — ${data.manifest.width}×${data.manifest.height}, ${data.manifest.total_regions} regions, ${data.manifest.colors.length} colors.`
+      );
+    });
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      handleFile(e.dataTransfer.files[0]);
+    });
+  </script>
+</body>
+</html>
